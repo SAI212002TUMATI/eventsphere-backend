@@ -1,5 +1,6 @@
 package com.example.eventsphere.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.*;
 import lombok.*;
@@ -15,6 +16,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class Event {
 
     @Id
@@ -31,41 +33,40 @@ public class Event {
 
     @NotNull(message = "Event date is required")
     private LocalDateTime eventDate;
+
     @Column(nullable = false)
     private String category;
 
-    @NotBlank(message = "Location is required")
-    private String location;
-
     @NotNull(message = "Price is required")
-    @PositiveOrZero(message = "Price cannot be negative")
+    @PositiveOrZero
     private Double price;
 
     @NotNull(message = "Maximum capacity is required")
-    @Positive(message = "Capacity must be greater than 0")
+    @Positive
     private Integer maxCapacity;
 
+    @Builder.Default
     private Integer registeredCount = 0;
 
     private String imageUrl;
-
     private LocalDateTime createdAt;
-
     private LocalDateTime updatedAt;
 
-    @ElementCollection
-    @CollectionTable(name = "event_registrations", joinColumns = @JoinColumn(name = "event_id"))
-    @Column(name = "user_id")
-    private List<Long> registeredUserIds = new ArrayList<>();
+    @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
+    @JsonIgnoreProperties("event")
+    @Builder.Default
+    private List<Registration> registrations = new ArrayList<>();
 
     @PrePersist
-    public void onCreate() {
+    protected void onCreate() {
         this.createdAt = LocalDateTime.now();
         this.updatedAt = LocalDateTime.now();
+        if (this.registeredCount == null)
+            this.registeredCount = 0;
     }
 
     @PreUpdate
-    public void onUpdate() {
+    protected void onUpdate() {
         this.updatedAt = LocalDateTime.now();
     }
 }
