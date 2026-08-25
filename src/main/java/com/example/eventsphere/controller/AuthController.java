@@ -45,20 +45,32 @@ public class AuthController {
             return ResponseEntity.badRequest().body(errorResponse);
         }
 
+        // --- PASSWORD ENCODING ---
         user.setPassword(passwordEncoder.encode(user.getPassword()));
+
+        // --- ROLE HANDLING ---
         if (user.getRole() == null || user.getRole().isEmpty()) {
             user.setRole("USER");
         }
 
+        // --- FIX: Ensure username is set from the request ---
+        // If the JSON payload has "username": "Sai", it maps to user.username.
+        // We check if it's null and provide a fallback.
+        if (user.getActualUsername() == null || user.getActualUsername().trim().isEmpty()) {
+            user.setUsername(user.getEmail().split("@")[0]);
+        }
+
         User savedUser = userRepository.saveAndFlush(user);
 
-        // UPDATED: Now passing email AND role to match JwtService
         String token = jwtService.generateToken(user.getEmail(), user.getRole());
 
         Map<String, Object> response = new HashMap<>();
         response.put("token", token);
         response.put("id", savedUser.getId());
         response.put("role", user.getRole());
+
+        // Use getActualUsername() to avoid getting the email
+        response.put("username", savedUser.getActualUsername());
         response.put("message", "User registered successfully!");
 
         return ResponseEntity.ok(response);
@@ -78,7 +90,6 @@ public class AuthController {
         User user = userRepository.findByEmail(email).orElse(null);
 
         if (user != null && passwordEncoder.matches(password, user.getPassword())) {
-            // UPDATED: Now passing email AND role to match JwtService
             String token = jwtService.generateToken(user.getEmail(), user.getRole());
 
             Map<String, Object> response = new HashMap<>();
@@ -86,6 +97,9 @@ public class AuthController {
             response.put("id", user.getId());
             response.put("role", user.getRole());
             response.put("email", user.getEmail());
+
+            // Use getActualUsername() here so React Navbar shows the name
+            response.put("username", user.getActualUsername());
 
             return ResponseEntity.ok(response);
         } else {
@@ -105,7 +119,12 @@ public class AuthController {
 
             Map<String, Object> userMap = new HashMap<>();
             userMap.put("id", user.getId());
-            userMap.put("username", user.getUsername() != null ? user.getUsername() : "N/A");
+
+            // IMPORTANT: Change user.getUsername() to user.getActualUsername()
+            // This ensures the Admin Table shows the Name, not the Email
+            String displayName = user.getActualUsername();
+            userMap.put("username", displayName != null ? displayName : user.getEmail().split("@")[0]);
+
             userMap.put("email", user.getEmail());
             userMap.put("role", user.getRole());
             userMap.put("registrationCount", regCount);

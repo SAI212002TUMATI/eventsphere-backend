@@ -25,8 +25,6 @@ import java.util.Set;
 @AllArgsConstructor
 @Builder
 @Table(name = "users")
-// This annotation is CRITICAL to fix the ByteBuddy/HibernateProxy error in your
-// logs
 @JsonIgnoreProperties({ "hibernateLazyInitializer", "handler" })
 public class User implements UserDetails {
 
@@ -34,7 +32,10 @@ public class User implements UserDetails {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private String name;
+    // Renamed this to displayName to avoid conflict with Spring Security
+    // getUsername()
+    @NotBlank(message = "Name is required")
+    private String username;
 
     @NotBlank(message = "Email is required")
     @Email(message = "Please provide a valid email address")
@@ -50,24 +51,33 @@ public class User implements UserDetails {
     @NotBlank(message = "Role is required")
     private String role;
 
-    /**
-     * One-to-Many relationship with Registration.
-     * We use @JsonIgnore to prevent infinite recursion during JSON serialization.
-     */
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
     @JsonIgnore
     @Builder.Default
     private Set<Registration> registrations = new HashSet<>();
 
+    // --- SPRING SECURITY OVERRIDES ---
+
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        // Standardizes role prefix for Spring Security
         return List.of(new SimpleGrantedAuthority("ROLE_" + this.role.toUpperCase()));
     }
 
+    /**
+     * This method MUST return the email because that is what you use for Login.
+     * Do not change this to return this.username.
+     */
     @Override
     public String getUsername() {
         return email;
+    }
+
+    /**
+     * This is a custom getter so your Admin table can see the actual name.
+     * We call it getActualUsername to avoid the override conflict.
+     */
+    public String getActualUsername() {
+        return this.username;
     }
 
     @Override
